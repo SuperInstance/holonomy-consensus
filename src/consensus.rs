@@ -1,7 +1,13 @@
-//! Zero-holonomy consensus — eliminates voting, CRDTs, BFT
+//! Zero-holonomy check: do the transforms around each cycle multiply to the
+//! identity?
+//!
+//! This is a consistency check on data already gathered in one place. It sends
+//! no messages and it is not Byzantine fault tolerant: a tile that reports a
+//! false matrix, such as the identity, passes.
 
+use crate::cycles::fundamental_cycles;
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 /// A holonomy matrix (3x3 rotation)
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -12,9 +18,15 @@ impl HolonomyMatrix {
         Self([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
     }
 
+    /// Rotation by `angle` radians about `axis`, which is normalized first.
+    /// A zero axis gives the identity.
     pub fn from_rotation(axis: [f64; 3], angle: f64) -> Self {
+        let length = axis[0].hypot(axis[1]).hypot(axis[2]);
+        if length == 0.0 {
+            return Self::identity();
+        }
         let (sin, cos) = angle.sin_cos();
-        let [x, y, z] = axis;
+        let [x, y, z] = axis.map(|c| c / length);
         let t = 1.0 - cos;
 
         Self([
@@ -37,7 +49,8 @@ impl HolonomyMatrix {
         Self(result)
     }
 
-    /// Compute deviation from identity (norm of (M - I))
+    /// Compute deviation from identity (norm of (M - I)). Infinity if any
+    /// entry is NaN.
     pub fn deviation(&self) -> f64 {
         let mut sum = 0.0;
         for i in 0..3 {
@@ -46,7 +59,11 @@ impl HolonomyMatrix {
                 sum += d * d;
             }
         }
-        sum.sqrt()
+        if sum.is_nan() {
+            f64::INFINITY
+        } else {
+            sum.sqrt()
+        }
     }
 
     pub fn is_identity(&self, tolerance: f64) -> bool {
@@ -76,7 +93,7 @@ pub struct ConsensusResult {
     pub information: f64,
 }
 
-/// Zero-holonomy consensus engine — O(C·L) instead of O(N²)
+/// Zero-holonomy checker.
 pub struct HolonomyConsensus {
     /// O(1) tile lookup by ID — eliminates O(N) scan
     tile_index: HashMap<u64, usize>,
@@ -93,20 +110,20 @@ impl HolonomyConsensus {
         }
     }
 
+    /// Add a tile. A tile with an id already present replaces it.
     pub fn add_tile(&mut self, tile: ConsensusTile) {
-        let id = tile.id;
-        self.tile_index.insert(id, self.tiles.len());
-        self.tiles.push(tile);
+        match self.tile_index.get(&tile.id) {
+            Some(&i) => self.tiles[i] = tile,
+            None => {
+                self.tile_index.insert(tile.id, self.tiles.len());
+                self.tiles.push(tile);
+            }
+        }
     }
 
     /// O(1) tile lookup — replaces O(N) iter().find()
     fn get_tile(&self, id: u64) -> Option<&ConsensusTile> {
         self.tile_index.get(&id).and_then(|&i| self.tiles.get(i))
-    }
-
-    /// O(1) neighbor lookup — trace_cycle no longer scans all tiles
-    fn get_neighbors(&self, tile_id: u64) -> Option<&Vec<u64>> {
-        self.get_tile(tile_id).map(|t| &t.neighbors)
     }
 
     /// Compute holonomy around a cycle of tiles
@@ -123,10 +140,18 @@ impl HolonomyConsensus {
         product
     }
 
-    /// Check consensus for the entire tile network
-    /// Returns ConsensusResult: is_consistent = true if all cycles have zero holonomy
+    /// Check the tile network.
+    ///
+    /// `is_consistent` means every cycle of a cycle basis multiplies to the
+    /// identity within the tolerance. In particular, if one tile is not the
+    /// identity (by more than the tolerance), all others are, and it lies on a
+    /// cycle, it is found and named.
+    ///
+    /// What it does not see: tiles on no cycle (so a chain, a tree or an empty
+    /// network is always consistent), and errors that cancel each other. The
+    /// matrices do not commute in general, so a basis does not speak for every
+    /// possible cycle.
     pub fn check_consensus(&self) -> ConsensusResult {
-        // Find all cycles in the tile network
         let cycles = self.find_all_cycles();
 
         let mut max_deviation = 0.0f64;
@@ -157,59 +182,14 @@ impl HolonomyConsensus {
         }
     }
 
-    /// Find all fundamental cycles in the tile network
-    /// O(C·L) — C cycles, L avg length. O(N²) worst case.
+    /// A cycle basis of the tile network.
     fn find_all_cycles(&self) -> Vec<Vec<u64>> {
-        let mut cycles = Vec::new();
-        let mut visited: HashSet<u64> = HashSet::new(); // O(1) lookup vs O(C) Vec::contains
-
-        for tile in &self.tiles {
-            for &neighbor in &tile.neighbors {
-                let cycle = self.trace_cycle(tile.id, neighbor);
-                if !cycle.is_empty() {
-                    // Use first+last as cycle fingerprint — O(1) hash vs Vec comparison
-                    let fingerprint = cycle[0] ^ (cycle[cycle.len() - 1] << 16);
-                    if !visited.contains(&fingerprint) {
-                        visited.insert(fingerprint);
-                        cycles.push(cycle);
-                    }
-                }
-            }
-        }
-
-        cycles
+        let ids: Vec<u64> = self.tiles.iter().map(|t| t.id).collect();
+        fundamental_cycles(&ids, |i| &self.tiles[i].neighbors)
     }
 
-    /// Trace a cycle starting from tile -> neighbor
-    /// O(L) — each step is O(1) HashMap lookup instead of O(N) scan
-    fn trace_cycle(&self, start: u64, neighbor: u64) -> Vec<u64> {
-        let mut cycle = vec![start, neighbor];
-        let mut current = neighbor;
-
-        // Simple cycle detection: follow neighbors until we return to start
-        for _ in 0..self.tiles.len() {
-            if let Some(next_neighbors) = self.get_neighbors(current) {
-                if let Some(&next) = next_neighbors
-                    .iter()
-                    .find(|&&n| n != cycle[cycle.len() - 2])
-                {
-                    if next == start {
-                        return cycle;
-                    }
-                    cycle.push(next);
-                    current = next;
-                } else {
-                    return Vec::new();
-                }
-            } else {
-                return Vec::new();
-            }
-        }
-
-        Vec::new()
-    }
-
-    /// Locate a faulty tile by cycle bisection — O(log L)
+    /// Locate a faulty tile by cycle bisection. The answer is only meaningful
+    /// when a single tile in the cycle is off.
     fn locate_fault(&self, cycle: Vec<u64>, _bad_holonomy: HolonomyMatrix) -> Option<u64> {
         let mut left = 0usize;
         let mut right = cycle.len();
@@ -217,11 +197,7 @@ impl HolonomyConsensus {
         while right - left > 1 {
             let mid = (left + right) / 2;
 
-            let left_cycle: Vec<u64> = cycle[left..mid].to_vec();
-            let right_cycle: Vec<u64> = cycle[mid..right].to_vec();
-
-            let left_hol = self.compute_cycle_holonomy(&left_cycle);
-            let _right_hol = self.compute_cycle_holonomy(&right_cycle);
+            let left_hol = self.compute_cycle_holonomy(&cycle[left..mid]);
 
             if left_hol.deviation() > self.tolerance {
                 right = mid;

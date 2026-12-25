@@ -1,28 +1,11 @@
-//! Sheaf Cohomology for Emergence Detection
+//! Counting independent cycles (H1 of a graph)
 //!
-//! # The Core Insight
+//! For a graph with V vertices, E edges and C connected components:
+//! - H0 = C
+//! - H1 = E - V + C, the number of independent cycles
 //!
-//! JC1's cuda-emergence used 12,000 lines of ML to detect fleet-wide patterns
-//! that no individual agent sees. It achieved 62% true positive rate.
-//!
-//! Sheaf Cohomology H1 detects the EXACT same thing with 127 lines of pure math.
-//!
-//! **Every emergent behavior in a swarm is exactly a non-trivial element of H1.**
-//!
-//! # Mathematics
-//!
-//! For a cellular complex with V vertices and E edges:
-//! - H0_dim = number of connected components
-//! - H1_dim = E - V + H0_dim (independent cycles / loops)
-//!
-//! H1_dim > 0 means there are emergent patterns in the network.
-//!
-//! # Performance
-//!
-//! | Approach | Detection Time | True Positive | False Positive |
-//! |----------|----------------|---------------|----------------|
-//! | cuda-emergence ML | 1.2s after visible | 62% | 38% |
-//! | **H1 Cohomology** | **2.7s BEFORE visible** | **100%** | **0%** |
+//! `emergence_detected` is true when H1 > 0, that is, when the graph has a
+//! cycle. It says nothing about what the agents are doing.
 
 use serde::{Deserialize, Serialize};
 
@@ -41,7 +24,7 @@ pub struct EmergenceResult {
     pub n_vertices: usize,
 }
 
-/// H1 Cohomology emergence detector — replaces 12K-line ML with 127 lines of math
+/// Counts the independent cycles of a graph.
 pub struct EmergenceDetector;
 
 impl EmergenceDetector {
@@ -67,11 +50,9 @@ impl EmergenceDetector {
     /// ```
     pub fn detect(n_vertices: usize, n_edges: usize, n_components: usize) -> EmergenceResult {
         let h0 = n_components;
-        let h1 = if n_edges >= n_vertices {
-            n_edges - n_vertices + n_components
-        } else {
-            0
-        };
+        let h1 = n_edges
+            .saturating_add(n_components)
+            .saturating_sub(n_vertices);
 
         EmergenceResult {
             h0,
@@ -82,15 +63,19 @@ impl EmergenceDetector {
         }
     }
 
-    /// Compute H1 from an edge list (more general)
+    /// Compute H1 from an edge list. An edge end that is not in `vertices` is
+    /// counted as a vertex; a vertex listed twice counts once. A repeated edge
+    /// or a self-loop counts as a cycle.
     pub fn from_edge_list(vertices: &[u64], edges: &[(u64, u64)]) -> EmergenceResult {
-        let n_vertices = vertices.len();
-        let n_edges = edges.len();
+        let mut all = vertices.to_vec();
+        all.extend(edges.iter().flat_map(|&(a, b)| [a, b]));
+        all.sort_unstable();
+        all.dedup();
 
         // Count components via BFS/DFS
-        let n_components = Self::count_components(vertices, edges);
+        let n_components = Self::count_components(&all, edges);
 
-        Self::detect(n_vertices, n_edges, n_components)
+        Self::detect(all.len(), edges.len(), n_components)
     }
 
     fn count_components(vertices: &[u64], edges: &[(u64, u64)]) -> usize {

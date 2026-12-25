@@ -1,22 +1,10 @@
 //! INT8-saturated constraint boundaries for holonomy consensus
 //!
-//! Applies Forgemaster's constraint theory to fleet consensus:
-//! holonomy deviation must stay within INT8-saturated bounds.
-//!
-//! All arithmetic uses INT8 [-127, 127] saturation — same math as
-//! the CUDA production kernel (62.2B c/s on RTX 4050).
-//!
-//! # The Connection
-//!
-//! Holonomy consensus checks geometric consistency via matrix products.
-//! Constraint theory checks numerical consistency via INT8 bounds.
-//! Together: a holonomy deviation that exceeds its INT8 bound = constraint violation.
-//!
-//! This makes consensus *certifiable* — DO-178C DAL A path exists because
-//! INT8 saturation is proven in Coq (7 theorems).
+//! A deviation is compared with a bound given in thousandths. The value
+//! reported back is saturated to the INT8 range [-127, 127].
 
 /// INT8 saturation: clamp to [-127, 127]
-/// Coq: ∀n, -127 ≤ sat8(n) ≤ 127
+/// The result is always in [-127, 127].
 #[inline]
 pub fn sat8(v: i32) -> i32 {
     v.clamp(-127, 127)
@@ -57,15 +45,22 @@ pub struct ConstraintResult {
 impl ConstraintResult {
     /// Check a holonomy deviation against bounds
     pub fn check(deviation: f64, bounds: &HolonomyBounds) -> Self {
-        // Scale to INT8 range: deviation × 1000
-        let scaled = (deviation * 1000.0) as i32;
+        // Scale to thousandths
+        let thousandths = deviation * 1000.0;
+        // NaN counts as the worst case.
+        let scaled = if thousandths.is_nan() {
+            i32::MAX
+        } else {
+            thousandths as i32
+        };
         let sat_dev = sat8(scaled);
 
         let mut mask = 0u32;
         let mut pass = true;
 
-        // Check 1: deviation within bounds
-        if sat_dev > bounds.max_deviation || sat_dev < -bounds.max_deviation {
+        // Check 1: deviation within bounds, before any rounding
+        let within = thousandths.abs() <= f64::from(bounds.max_deviation);
+        if !within {
             mask |= 0x01;
             pass = false;
         }
@@ -109,7 +104,7 @@ mod tests {
 
     #[test]
     fn test_sat8_negation_symmetry() {
-        // Coq: sat8(-n) = -sat8(n)
+        // sat8(-n) = -sat8(n)
         assert_eq!(sat8(-128), -sat8(128));
         assert_eq!(sat8(-200), -sat8(200));
         assert_eq!(sat8(-50), -sat8(50));
@@ -117,7 +112,7 @@ mod tests {
 
     #[test]
     fn test_sat8_monotonicity() {
-        // Coq: a ≤ b → sat8(a) ≤ sat8(b)
+        // a ≤ b → sat8(a) ≤ sat8(b)
         assert!(sat8(-200) <= sat8(-100));
         assert!(sat8(-100) <= sat8(0));
         assert!(sat8(0) <= sat8(100));
@@ -164,7 +159,7 @@ mod tests {
 
     #[test]
     fn test_addition_closed() {
-        // Coq: sat8(a) + sat8(b) is well-defined (via saturation)
+        // sat8(a) + sat8(b) is well-defined (via saturation)
         assert_eq!(sat8(sat8(100) + sat8(100)), 127);
         assert_eq!(sat8(sat8(-100) + sat8(-100)), -127);
     }

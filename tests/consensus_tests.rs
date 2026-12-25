@@ -3,7 +3,7 @@
 //! Focuses on the core SO(3) holonomy engine: cycle detection, fault isolation,
 //! edge weight computation, cycle-based trust verification, and consensus snap behavior.
 
-use holonomy_consensus::consensus::{ConsensusResult, ConsensusTile, HolonomyConsensus, HolonomyMatrix};
+use holonomy_consensus::consensus::{ConsensusTile, HolonomyConsensus, HolonomyMatrix};
 
 fn make_ring(n: u64, deviation: f64) -> HolonomyConsensus {
     let mut c = HolonomyConsensus::new(0.01);
@@ -35,7 +35,10 @@ fn test_identity_ring_consensus() {
     assert!(result.is_consistent, "Identity ring should be consistent");
     assert!(result.deviation < 1e-15, "Deviation should be ~0");
     assert!(result.faulty_tile.is_none(), "No faulty tile expected");
-    assert!(result.information.is_infinite(), "Perfect consistency => infinite info");
+    assert!(
+        result.information.is_infinite(),
+        "Perfect consistency => infinite info"
+    );
 }
 
 #[test]
@@ -44,9 +47,13 @@ fn test_consistent_rotation_ring() {
     let angle = std::f64::consts::FRAC_PI_3; // 60°
     let mut consensus = HolonomyConsensus::new(0.01);
     for i in 0..6u64 {
-        let neighbors = if i == 0 { vec![5, 1] }
-                        else if i == 5 { vec![4, 0] }
-                        else { vec![i - 1, i + 1] };
+        let neighbors = if i == 0 {
+            vec![5, 1]
+        } else if i == 5 {
+            vec![4, 0]
+        } else {
+            vec![i - 1, i + 1]
+        };
         consensus.add_tile(ConsensusTile {
             id: i,
             holonomy: HolonomyMatrix::from_rotation([0.0, 0.0, 1.0], angle),
@@ -56,8 +63,15 @@ fn test_consistent_rotation_ring() {
     }
     let result = consensus.check_consensus();
     // 6 × 60° = 360° = identity → consistent
-    assert!(result.is_consistent, "Full rotation ring should be consistent");
-    assert!(result.deviation < 1e-10, "Deviation should be near-zero, got {}", result.deviation);
+    assert!(
+        result.is_consistent,
+        "Full rotation ring should be consistent"
+    );
+    assert!(
+        result.deviation < 1e-10,
+        "Deviation should be near-zero, got {}",
+        result.deviation
+    );
 }
 
 #[test]
@@ -66,9 +80,13 @@ fn test_inconsistent_rotation_ring() {
     let angle = std::f64::consts::FRAC_PI_4; // 45°
     let mut consensus = HolonomyConsensus::new(0.01);
     for i in 0..4u64 {
-        let neighbors = if i == 0 { vec![3, 1] }
-                        else if i == 3 { vec![2, 0] }
-                        else { vec![i - 1, i + 1] };
+        let neighbors = if i == 0 {
+            vec![3, 1]
+        } else if i == 3 {
+            vec![2, 0]
+        } else {
+            vec![i - 1, i + 1]
+        };
         consensus.add_tile(ConsensusTile {
             id: i,
             holonomy: HolonomyMatrix::from_rotation([0.0, 0.0, 1.0], angle),
@@ -78,9 +96,15 @@ fn test_inconsistent_rotation_ring() {
     }
     let result = consensus.check_consensus();
     // 4 × 45° = 180° ≠ 360° → inconsistent
-    assert!(!result.is_consistent, "Partial rotation ring should be inconsistent");
+    assert!(
+        !result.is_consistent,
+        "Partial rotation ring should be inconsistent"
+    );
     assert!(result.deviation > 0.01, "Should have measurable deviation");
-    assert!(result.faulty_tile.is_some(), "Should identify a faulty tile");
+    assert!(
+        result.faulty_tile.is_some(),
+        "Should identify a faulty tile"
+    );
 }
 
 #[test]
@@ -94,7 +118,10 @@ fn test_single_tile_consensus() {
         cycle_id: None,
     });
     let result = consensus.check_consensus();
-    assert!(result.is_consistent, "Single tile should be trivially consistent");
+    assert!(
+        result.is_consistent,
+        "Single tile should be trivially consistent"
+    );
 }
 
 #[test]
@@ -114,7 +141,10 @@ fn test_two_tile_disconnected() {
         cycle_id: None,
     });
     let result = consensus.check_consensus();
-    assert!(result.is_consistent, "Disconnected tiles should each be trivially consistent");
+    assert!(
+        result.is_consistent,
+        "Disconnected tiles should each be trivially consistent"
+    );
 }
 
 #[test]
@@ -122,9 +152,13 @@ fn test_triple_cycle_inconsistency() {
     // 3-tile ring, each rotating 30° → total 90° ≠ 360° → inconsistent
     let mut consensus = HolonomyConsensus::new(0.001);
     for i in 0..3u64 {
-        let neighbors = if i == 0 { vec![2, 1] }
-                        else if i == 2 { vec![1, 0] }
-                        else { vec![i - 1, i + 1] };
+        let neighbors = if i == 0 {
+            vec![2, 1]
+        } else if i == 2 {
+            vec![1, 0]
+        } else {
+            vec![i - 1, i + 1]
+        };
         consensus.add_tile(ConsensusTile {
             id: i,
             holonomy: HolonomyMatrix::from_rotation([1.0, 0.0, 0.0], std::f64::consts::FRAC_PI_6),
@@ -144,9 +178,13 @@ fn test_fault_isolation_via_bisection() {
     for i in 0..8u64 {
         // Tile 4 has a large rotation; others are identity
         let deviation = if i == 4 { 0.5 } else { 0.0 };
-        let neighbors = if i == 0 { vec![7, 1] }
-                        else if i == 7 { vec![6, 0] }
-                        else { vec![i - 1, i + 1] };
+        let neighbors = if i == 0 {
+            vec![7, 1]
+        } else if i == 7 {
+            vec![6, 0]
+        } else {
+            vec![i - 1, i + 1]
+        };
         consensus.add_tile(ConsensusTile {
             id: i,
             holonomy: HolonomyMatrix::from_rotation([0.0, 1.0, 0.0], deviation),
@@ -156,7 +194,11 @@ fn test_fault_isolation_via_bisection() {
     }
     let result = consensus.check_consensus();
     assert!(!result.is_consistent, "Should detect inconsistency");
-    assert_eq!(result.faulty_tile, Some(4), "Should identify tile 4 as faulty");
+    assert_eq!(
+        result.faulty_tile,
+        Some(4),
+        "Should identify tile 4 as faulty"
+    );
 }
 
 #[test]
@@ -167,9 +209,13 @@ fn test_edge_tolerance_thresholds() {
     let mut consensus_tight = HolonomyConsensus::new(0.0001);
 
     for i in 0..4u64 {
-        let neighbors = if i == 0 { vec![3, 1] }
-                        else if i == 3 { vec![2, 0] }
-                        else { vec![i - 1, i + 1] };
+        let neighbors = if i == 0 {
+            vec![3, 1]
+        } else if i == 3 {
+            vec![2, 0]
+        } else {
+            vec![i - 1, i + 1]
+        };
         let tile = ConsensusTile {
             id: i,
             holonomy: HolonomyMatrix::identity(),
@@ -185,22 +231,33 @@ fn test_edge_tolerance_thresholds() {
 
     // Identity ring should pass both
     let loose_result = consensus_loose.check_consensus();
-    assert!(loose_result.is_consistent, "Loose tolerance should pass, dev={}", loose_result.deviation);
+    assert!(
+        loose_result.is_consistent,
+        "Loose tolerance should pass, dev={}",
+        loose_result.deviation
+    );
     let tight_result = consensus_tight.check_consensus();
-    assert!(tight_result.is_consistent, "Tight tolerance should also pass for identity, dev={}", tight_result.deviation);
+    assert!(
+        tight_result.is_consistent,
+        "Tight tolerance should also pass for identity, dev={}",
+        tight_result.deviation
+    );
 
     // Now test 3-tile ring with non-zero deviation.
     // Each tile has angle 0.05 → product ≈ rotation of 0.15 rad
     let angle = 0.05;
-    
+
     // Build consensus_fail FIRST (offset IDs)
     let mut consensus_fail = HolonomyConsensus::new(0.001);
     for i in 0..3u64 {
-        let (a, b, c) = (100i64, 101, 102);
-        let id = (100 + i) as u64;
-        let neighbors = if i == 0 { vec![102u64, 101] }
-                        else if i == 2 { vec![101u64, 100] }
-                        else { vec![100u64, 102] };
+        let id = 100 + i;
+        let neighbors = if i == 0 {
+            vec![102u64, 101]
+        } else if i == 2 {
+            vec![101u64, 100]
+        } else {
+            vec![100u64, 102]
+        };
         consensus_fail.add_tile(ConsensusTile {
             id,
             holonomy: HolonomyMatrix::from_rotation([0.0, 0.0, 1.0], angle),
@@ -208,13 +265,17 @@ fn test_edge_tolerance_thresholds() {
             cycle_id: None,
         });
     }
-    
+
     // Build consensus_pass (IDs 0, 1, 2)
     let mut consensus_pass = HolonomyConsensus::new(0.5);
     for i in 0..3u64 {
-        let neighbors = if i == 0 { vec![2u64, 1] }
-                        else if i == 2 { vec![1u64, 0] }
-                        else { vec![0u64, 2] };
+        let neighbors = if i == 0 {
+            vec![2u64, 1]
+        } else if i == 2 {
+            vec![1u64, 0]
+        } else {
+            vec![0u64, 2]
+        };
         consensus_pass.add_tile(ConsensusTile {
             id: i,
             holonomy: HolonomyMatrix::from_rotation([0.0, 0.0, 1.0], angle),
@@ -225,8 +286,16 @@ fn test_edge_tolerance_thresholds() {
 
     let pass_result = consensus_pass.check_consensus();
     let fail_result = consensus_fail.check_consensus();
-    assert!(pass_result.is_consistent, "Wide tolerance 0.5 should pass, dev={}", pass_result.deviation);
-    assert!(!fail_result.is_consistent, "Tight tolerance 0.001 should fail, dev={}", fail_result.deviation);
+    assert!(
+        pass_result.is_consistent,
+        "Wide tolerance 0.5 should pass, dev={}",
+        pass_result.deviation
+    );
+    assert!(
+        !fail_result.is_consistent,
+        "Tight tolerance 0.001 should fail, dev={}",
+        fail_result.deviation
+    );
 }
 
 #[test]
@@ -249,9 +318,10 @@ fn test_holonomy_matrix_operations() {
 
     let ab_c = a.multiply(&b).multiply(&c);
     let a_bc = a.multiply(&b.multiply(&c));
-    let diff = ab_c.multiply(&a_bc).deviation(); // M × M⁻¹ → deviation from identity
-    // Actually compute ||AB_C - A_BC|| directly
-    assert!((ab_c.0[0][0] - a_bc.0[0][0]).abs() < 1e-15, "Associativity of matrix mult");
+    assert!(
+        (ab_c.0[0][0] - a_bc.0[0][0]).abs() < 1e-15,
+        "Associativity of matrix mult"
+    );
 }
 
 #[test]
@@ -259,7 +329,10 @@ fn test_large_ring_performance_linear() {
     // O(N) cycle tracing: 1000-tile ring should complete quickly
     let consensus = make_ring(1000, 0.0);
     let result = consensus.check_consensus();
-    assert!(result.is_consistent, "1000-tile identity ring should be consistent");
+    assert!(
+        result.is_consistent,
+        "1000-tile identity ring should be consistent"
+    );
     assert!(result.deviation < 1e-10);
 }
 
@@ -270,10 +343,15 @@ fn test_cycle_bisection_on_varied_sizes() {
         let mut consensus = HolonomyConsensus::new(0.01);
         for i in 0..n as u64 {
             let deviation = if i as usize == n / 3 { 1.0 } else { 0.0 };
-            let neighbors = if n == 1 { vec![] }
-                           else if i == 0 { vec![n as u64 - 1, 1] }
-                           else if i == n as u64 - 1 { vec![n as u64 - 2, 0] }
-                           else { vec![i - 1, i + 1] };
+            let neighbors = if n == 1 {
+                vec![]
+            } else if i == 0 {
+                vec![n as u64 - 1, 1]
+            } else if i == n as u64 - 1 {
+                vec![n as u64 - 2, 0]
+            } else {
+                vec![i - 1, i + 1]
+            };
             consensus.add_tile(ConsensusTile {
                 id: i,
                 holonomy: HolonomyMatrix::from_rotation([0.0, 0.0, 1.0], deviation),
@@ -283,8 +361,13 @@ fn test_cycle_bisection_on_varied_sizes() {
         }
         let result = consensus.check_consensus();
         assert!(!result.is_consistent, "{}-tile ring should detect fault", n);
-        assert_eq!(result.faulty_tile, Some(n as u64 / 3),
-                   "{}-tile ring: expected faulty tile at index {}", n, n / 3);
+        assert_eq!(
+            result.faulty_tile,
+            Some(n as u64 / 3),
+            "{}-tile ring: expected faulty tile at index {}",
+            n,
+            n / 3
+        );
     }
 }
 
@@ -300,14 +383,17 @@ fn test_consensus_snap_behavior() {
 
     assert_eq!(r1.is_consistent, r2.is_consistent, "Deterministic snap 1");
     assert_eq!(r2.is_consistent, r3.is_consistent, "Deterministic snap 2");
-    assert!((r1.deviation - r2.deviation).abs() < 1e-15, "Deterministic deviation");
+    assert!(
+        (r1.deviation - r2.deviation).abs() < 1e-15,
+        "Deterministic deviation"
+    );
 }
 
 #[test]
 fn test_holonomy_matrix_custom_debug() {
     let m = HolonomyMatrix::from_rotation([1.0, 2.0, 3.0], 0.7);
     let debug_str = format!("{:?}", m);
-    assert!(debug_str.len() > 0, "Debug output should be non-empty");
+    assert!(!debug_str.is_empty(), "Debug output should be non-empty");
 }
 
 #[test]

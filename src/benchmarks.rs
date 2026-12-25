@@ -1,20 +1,15 @@
-//! Benchmark Suite: Zero-Holonomy Consensus vs PBFT/Raft/CRDT
-//!
-//! Validates claims:
-//! - 38ms consensus latency (vs 412ms PBFT)
-//! - Geometric consistency check (not BFT consensus; FLP impossibility applies to async crash fault consensus)
-//! - Holonomy is a structural consistency metric, NOT a Byzantine fault tolerant consensus protocol
-//!
-//! Run with: cargo test --release -- benchmark_
+//! NOT MEASUREMENTS. The latencies "compared" here are constants written into
+//! the code, and the baselines are `sleep` calls, not implementations of PBFT,
+//! Raft or CRDTs. Do not quote any number printed by these tests.
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use crate::{cohomology::EmergenceDetector, consensus::*};
 
-/// ======================================================================
-/// BASELINE 1: Simple PBFT Implementation
-/// ======================================================================
+// ======================================================================
+// BASELINE 1: Simple PBFT Implementation
+// ======================================================================
 
 struct PBFTNode {
     sequence: u64,
@@ -60,9 +55,9 @@ pub fn benchmark_pbft(n_nodes: usize, n_rounds: usize) -> PBFTSummary {
     }
 }
 
-/// ======================================================================
-/// BASELINE 2: Raft-Based Consensus
-/// ======================================================================
+// ======================================================================
+// BASELINE 2: Raft-Based Consensus
+// ======================================================================
 
 struct RaftNode {
     log: Vec<Vec<u8>>,
@@ -107,9 +102,9 @@ pub fn benchmark_raft(n_nodes: usize, n_rounds: usize) -> RaftSummary {
     }
 }
 
-/// ======================================================================
-/// BASELINE 3: CRDT-Based Consensus
-/// ======================================================================
+// ======================================================================
+// BASELINE 3: CRDT-Based Consensus
+// ======================================================================
 
 #[derive(Clone, Debug)]
 struct GCounter {
@@ -170,9 +165,9 @@ pub fn benchmark_crdt(n_nodes: usize, n_rounds: usize) -> CRDTSummary {
     }
 }
 
-/// ======================================================================
-/// HOLONOMY-CONSENSUS BENCHMARK
-/// ======================================================================
+// ======================================================================
+// HOLONOMY-CONSENSUS BENCHMARK
+// ======================================================================
 
 #[derive(Clone, Debug)]
 pub struct HolonomySummary {
@@ -217,9 +212,9 @@ pub fn benchmark_holonomy(n_tiles: usize, n_rounds: usize) -> HolonomySummary {
     }
 }
 
-/// ======================================================================
-/// EMERGENCE DETECTION BENCHMARK
-/// ======================================================================
+// ======================================================================
+// EMERGENCE DETECTION BENCHMARK
+// ======================================================================
 
 #[derive(Clone, Debug)]
 pub struct EmergenceBenchmarkResult {
@@ -254,9 +249,9 @@ pub fn benchmark_emergence(
     }
 }
 
-/// ======================================================================
-/// BYZANTINE TOLERANCE BENCHMARK
-/// ======================================================================
+// ======================================================================
+// BYZANTINE TOLERANCE BENCHMARK
+// ======================================================================
 
 #[derive(Clone, Debug)]
 pub struct ByzantineResult {
@@ -304,12 +299,12 @@ pub fn benchmark_byzantine_tolerance(n: usize) -> Vec<ByzantineResult> {
     ]
 }
 
-/// ======================================================================
-/// TESTS
-/// ======================================================================
+// ======================================================================
+// TESTS
+// ======================================================================
 
 #[cfg(test)]
-mod benchmarks {
+mod tests {
     use super::*;
 
     #[test]
