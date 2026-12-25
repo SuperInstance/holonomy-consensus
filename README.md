@@ -2,6 +2,19 @@
 
 Zero-holonomy consensus for distributed agents. No voting, no quorum — just geometry.
 
+## Version history
+
+Latest release: **0.2.1** — [docs.rs](https://docs.rs/holonomy-consensus) · [source](https://github.com/SuperInstance/holonomy-consensus) · [version history](#version-history)
+
+| Version | Released | What changed |
+|---|---|---|
+| 0.2.1 | 2026-12-25 | Released 2026-12-25. |
+| 0.2.0 | 2026-12-25 | Released 2026-12-25. |
+| 0.1.2 | 2026-05-07 | Released 2026-05-07. |
+| 0.1.1 | 2026-05-07 | Released 2026-05-07. |
+
+
+
 ## What is holonomy consensus?
 
 When a fleet of agents need to agree on a shared coordinate frame, traditional approaches use voting (PBFT, Raft) or conflict-free replicated data types (CRDTs). Holonomy consensus takes a different route: it checks whether the **closed-loop product of coordinate transforms** equals the identity matrix.
