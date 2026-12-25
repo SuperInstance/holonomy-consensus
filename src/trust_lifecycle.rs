@@ -139,7 +139,7 @@ impl TrustPool {
     }
 
     /// Add a trust tile to the pool. Returns the cycle_id.
-    pub fn add(&mut self, mut tile: TrustTile) -> u64 {
+    pub fn add(&mut self, tile: TrustTile) -> u64 {
         let id = tile.cycle_id;
         if id >= self.next_cycle_id {
             self.next_cycle_id = id + 1;
@@ -197,6 +197,11 @@ impl TrustPool {
         let mut tiles: Vec<&TrustTile> = self.tiles.values().collect();
         tiles.sort_by_key(|t| t.lamport);
         tiles
+    }
+
+    /// True if the pool holds no tiles.
+    pub fn is_empty(&self) -> bool {
+        self.tiles.is_empty()
     }
 
     /// Total number of tiles (all states).
@@ -480,7 +485,7 @@ mod tests {
         let mut pool = TrustPool::new();
 
         let id1 = pool.verify_cycle(vec![0, 1, 2, 3], &consensus, &bounds);
-        let id2 = pool.verify_cycle(vec![0, 1, 2, 3], &consensus, &bounds);
+        let _id2 = pool.verify_cycle(vec![0, 1, 2, 3], &consensus, &bounds);
 
         assert_eq!(pool.len(), 2);
         assert_eq!(pool.active_count(), 2);

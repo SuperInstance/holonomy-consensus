@@ -1,14 +1,9 @@
 //! Zero Holonomy Consensus — GL(9) General Linear Group Extension
 //!
-//! # The Problem
+//! The same check as [`crate::consensus`], with 9×9 transforms instead of
+//! 3×3 rotations. It is not a Byzantine fault tolerant protocol.
 //!
-//! The original ZHC used SO(3) rotation matrices (3D) to measure holonomy
-//! in agent communication. Deep-dive experiments showed that 3D projection
-//! DESTROYS correlation (r=-0.045) between holonomy and alignment.
-//!
-//! # The Fix
-//!
-//! GL(9) operates on full 9D intent vectors. Each dimension is a CI facet:
+//! One dimension per CI facet:
 //!
 //! | Index | CI Facet        | Description                        |
 //! |-------|-----------------|------------------------------------|
@@ -34,6 +29,7 @@
 //!
 //! The deviation metric is the Frobenius norm of (M - I).
 
+use crate::cycles::fundamental_cycles;
 use serde::{Deserialize, Serialize};
 
 /// Dimensionality of the intent space (9 CI facets)
@@ -169,7 +165,11 @@ impl GL9Matrix {
                 sum += d * d;
             }
         }
-        sum.sqrt()
+        if sum.is_nan() {
+            f64::INFINITY
+        } else {
+            sum.sqrt()
+        }
     }
 
     /// Check if this matrix is within tolerance of identity.
@@ -200,10 +200,8 @@ impl GL9Matrix {
         self.0[row * 9 + col] = val;
     }
 
-    /// Compute the determinant (for invertibility check).
-    ///
-    /// Uses cofactor expansion. O(9!) worst case but acceptable for
-    /// diagnostic use, not hot path.
+    /// Compute the determinant, by row reduction with partial pivoting.
+    /// Returns 0 if a pivot is below 1e-15 in size.
     pub fn determinant(&self) -> f64 {
         // Use LU-style approach: row reduction
         let mut mat = self.0;
@@ -359,11 +357,15 @@ impl GL9HolonomyConsensus {
         Self::new(DEFAULT_TOLERANCE)
     }
 
-    /// Add an agent to the consensus network.
+    /// Add an agent. An agent with an id already present replaces it.
     pub fn add_agent(&mut self, agent: GL9Agent) {
-        let id = agent.id;
-        self.agent_index.insert(id, self.agents.len());
-        self.agents.push(agent);
+        match self.agent_index.get(&agent.id) {
+            Some(&i) => self.agents[i] = agent,
+            None => {
+                self.agent_index.insert(agent.id, self.agents.len());
+                self.agents.push(agent);
+            }
+        }
     }
 
     /// Get an agent by ID. O(1) lookup.
@@ -439,48 +441,10 @@ impl GL9HolonomyConsensus {
         }
     }
 
-    /// Find fundamental cycles in the agent graph.
+    /// A cycle basis of the agent graph.
     fn find_cycles(&self) -> Vec<Vec<u64>> {
-        let mut cycles = Vec::new();
-        let mut seen = std::collections::HashSet::<(u64, u64)>::new();
-
-        for agent in &self.agents {
-            for &neighbor in &agent.neighbors {
-                if agent.id < neighbor && !seen.contains(&(agent.id, neighbor)) {
-                    seen.insert((agent.id, neighbor));
-                    if let Some(cycle) = self.trace_cycle(agent.id, neighbor) {
-                        cycles.push(cycle);
-                    }
-                }
-            }
-        }
-
-        cycles
-    }
-
-    /// Trace a cycle starting from agent -> neighbor -> ... -> back to start.
-    fn trace_cycle(&self, start: u64, first_neighbor: u64) -> Option<Vec<u64>> {
-        let mut cycle = vec![start, first_neighbor];
-        let mut current = first_neighbor;
-
-        for _ in 0..self.agents.len() + 1 {
-            let agent = self.get_agent(current)?;
-            let prev = cycle[cycle.len() - 2];
-
-            // Find next neighbor (not the one we came from)
-            let next = agent.neighbors.iter().find(|&&n| n != prev).copied();
-
-            match next {
-                Some(n) if n == start => return Some(cycle),
-                Some(n) => {
-                    cycle.push(n);
-                    current = n;
-                }
-                None => return None,
-            }
-        }
-
-        None
+        let ids: Vec<u64> = self.agents.iter().map(|a| a.id).collect();
+        fundamental_cycles(&ids, |i| &self.agents[i].neighbors)
     }
 
     /// Locate the most faulty agent in a cycle via bisection. O(log L).
@@ -546,7 +510,9 @@ impl GL9HolonomyConsensus {
 
 /// Compute Pearson correlation coefficient between two slices.
 pub fn pearson_correlation(x: &[f64], y: &[f64]) -> f64 {
-    let n = x.len().min(y.len()) as f64;
+    let len = x.len().min(y.len());
+    let (x, y) = (&x[..len], &y[..len]);
+    let n = len as f64;
     if n < 2.0 {
         return 0.0;
     }
@@ -842,7 +808,7 @@ mod tests {
         let alignment = consensus.compute_alignment();
         // Alignment should be between 0 and 1
         assert!(
-            alignment >= 0.0 && alignment <= 1.0,
+            (0.0..=1.0).contains(&alignment),
             "Alignment out of range: {}",
             alignment
         );
@@ -857,7 +823,7 @@ mod tests {
             // So we expect negative correlation (high holonomy → low alignment)
             // The 3D version got r=-0.045 (no correlation). We should get |r| > 0.045.
             assert!(
-                corr < -0.01 || corr > 0.01,
+                !(-0.01..=0.01).contains(&corr),
                 "9D should show SOME correlation (r={}), unlike broken 3D (r=-0.045)",
                 corr
             );

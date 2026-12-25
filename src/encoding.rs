@@ -1,25 +1,12 @@
-//! Pythagorean Vector Encoding — Maximum Information Per Bit
+//! Pythagorean Vector Encoding
 //!
-//! # The Core Insight
+//! Stores a direction in one of 48 rational unit vectors: the four axes and
+//! points from Pythagorean triples. There are infinitely many such points;
+//! these are 48 of them. They are not evenly spaced, so the error of rounding
+//! to the nearest one depends on the direction.
 //!
-//! JC1's Law 105: Fleet communications converge to 5.6 bits/vector.
-//! Constraint Theory: log2(48) = 5.585 bits.
-//!
-//! They independently found the same theoretical ceiling.
-//!
-//! # The 48 Pythagorean Directions
-//!
-//! These are the only 48 exact unit vectors representable with 16-bit integer numerators:
-//! - 12 on axes: (±1,0), (0,±1), (±1/2, ±√3/2), (±√3/2, ±1/2)
-//! - 24 in octants: all permutations of (±3/5, ±4/5) and (±4/5, ±3/5)
-//! - 12 in second rings: (±1/5, ±12/25) etc.
-//!
-//! # Performance
-//!
-//! | Encoding | Bits | Error After 1000 hops |
-//! |-----------|------|----------------------|
-//! | f32 | 32 | 17 degrees drift |
-//! | **Pythagorean48** | **6** | **Bit identical** |
+//! The index is exact and fits in 6 bits (log2(48) ≈ 5.585). `to_f32` divides,
+//! so the floats it returns are rounded.
 
 use serde::{Deserialize, Serialize};
 
@@ -31,7 +18,9 @@ impl Vector48 {
     /// Number of distinct directions
     pub const COUNT: usize = 48;
 
-    /// All 48 direction vectors as (x_numer, x_denom, y_numer, y_denom)
+    /// All 48 direction vectors as (x_numer, x_denom, y_numer, y_denom).
+    ///
+    /// Indices 20 to 23 repeated earlier entries before 0.3.0.
     pub fn all_directions() -> [(i16, i16, i16, i16); 48] {
         // Pre-computed 48 exact directions on unit circle
         // Format: (x_numerator, x_denominator, y_numerator, y_denominator)
@@ -57,10 +46,10 @@ impl Vector48 {
             (-12, 13, 5, 13),
             (12, 13, -5, 13),
             (-12, 13, -5, 13),
-            (5, 13, -12, 13),
-            (12, 13, -5, 13),
-            (-5, 13, -12, 13),
-            (-12, 13, -5, 13),
+            (20, 29, 21, 29),
+            (-20, 29, 21, 29),
+            (20, 29, -21, 29),
+            (-20, 29, -21, 29),
             (7, 25, 24, 25),
             (-7, 25, 24, 25),
             (7, 25, -24, 25),
@@ -88,6 +77,9 @@ impl Vector48 {
         ]
     }
 
+    /// # Panics
+    ///
+    /// If the index is 48 or more.
     pub fn direction(&self) -> (i16, i16, i16, i16) {
         Self::all_directions()[self.0 as usize]
     }
@@ -117,7 +109,7 @@ impl Vector48 {
     }
 }
 
-/// Pythagorean encoding — maximum info per bit for fleet communications
+/// Pythagorean encoding of directions.
 pub struct Pythagorean48;
 
 impl Pythagorean48 {

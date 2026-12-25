@@ -3,9 +3,7 @@
 //! Focuses on the core SO(3) holonomy engine: cycle detection, fault isolation,
 //! edge weight computation, cycle-based trust verification, and consensus snap behavior.
 
-use holonomy_consensus::consensus::{
-    ConsensusResult, ConsensusTile, HolonomyConsensus, HolonomyMatrix,
-};
+use holonomy_consensus::consensus::{ConsensusTile, HolonomyConsensus, HolonomyMatrix};
 
 fn make_ring(n: u64, deviation: f64) -> HolonomyConsensus {
     let mut c = HolonomyConsensus::new(0.01);
@@ -252,8 +250,7 @@ fn test_edge_tolerance_thresholds() {
     // Build consensus_fail FIRST (offset IDs)
     let mut consensus_fail = HolonomyConsensus::new(0.001);
     for i in 0..3u64 {
-        let (a, b, c) = (100i64, 101, 102);
-        let id = (100 + i) as u64;
+        let id = 100 + i;
         let neighbors = if i == 0 {
             vec![102u64, 101]
         } else if i == 2 {
@@ -321,8 +318,6 @@ fn test_holonomy_matrix_operations() {
 
     let ab_c = a.multiply(&b).multiply(&c);
     let a_bc = a.multiply(&b.multiply(&c));
-    let diff = ab_c.multiply(&a_bc).deviation(); // M × M⁻¹ → deviation from identity
-                                                 // Actually compute ||AB_C - A_BC|| directly
     assert!(
         (ab_c.0[0][0] - a_bc.0[0][0]).abs() < 1e-15,
         "Associativity of matrix mult"
@@ -398,7 +393,7 @@ fn test_consensus_snap_behavior() {
 fn test_holonomy_matrix_custom_debug() {
     let m = HolonomyMatrix::from_rotation([1.0, 2.0, 3.0], 0.7);
     let debug_str = format!("{:?}", m);
-    assert!(debug_str.len() > 0, "Debug output should be non-empty");
+    assert!(!debug_str.is_empty(), "Debug output should be non-empty");
 }
 
 #[test]

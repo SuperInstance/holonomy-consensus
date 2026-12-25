@@ -1,44 +1,38 @@
 # holonomy-consensus
 
-Zero-holonomy consensus for distributed agents. No voting, no quorum — just geometry.
+A zero-holonomy check for fleets of agents. No voting, no quorum — just geometry.
 
 ## What is holonomy consensus?
 
-When a fleet of agents need to agree on a shared coordinate frame, traditional approaches use voting (PBFT, Raft) or conflict-free replicated data types (CRDTs). Holonomy consensus takes a different route: it checks whether the **closed-loop product of coordinate transforms** equals the identity matrix.
+When a fleet of agents need to agree on a shared coordinate frame, traditional approaches use voting (PBFT, Raft) or conflict-free replicated data types (CRDTs). This crate asks a narrower question: is the **closed-loop product of coordinate transforms** the identity matrix?
 
-If you walk a loop of transformations — agent A→B→C→...→A — and come back exactly where you started, the loop has **zero holonomy**. Zero holonomy means zero inconsistency. The geometry proves it.
+If you walk a loop of transformations — agent A→B→C→...→A — and come back exactly where you started, the loop has **zero holonomy**.
 
-```
+```text
 Hol(γ) = Πᵢ gᵢ  (product of transforms around cycle γ)
 
-Hol(γ) = I  →  zero holonomy  →  globally consistent
-Hol(γ) ≠ I  →  non-zero holonomy  →  fault detected, bisect to locate
+Hol(γ) = I  →  zero holonomy  →  this loop is consistent
+Hol(γ) ≠ I  →  non-zero holonomy  →  something is off, bisect to locate
 ```
 
-No votes. No quorum. The math is the judge.
+## What it does, and what it does not
 
-## The key theorem
+It checks a basis of cycles in the neighbor graph. If exactly one tile is not the identity and it lies on a cycle, it is found and named.
 
-> A Laman-rigid topology (2V−3 edges for V vertices) converges to zero holonomy in O(log N) rounds with O(N) edges.
+It is a check on data you have already gathered. It does not send messages and it does not replace PBFT or Raft.
 
-In practice, a 20-agent fleet converges in **82 rounds** on a Laman graph vs **604 rounds** on a ring topology. Laman rigidity doesn't just make the network robust — it makes consensus fast.
+- It is **not** Byzantine fault tolerant. A tile that lies and reports the identity passes.
+- Two errors that cancel pass.
+- Tiles on no cycle are never checked. A chain or a tree is always "consistent".
+- With more than one bad tile, the tile named may be wrong.
 
-## Performance
-
-| Approach | Latency | Byzantine Tolerance |
-|----------|---------|---------------------|
-| PBFT | 412ms @ 1000 tx/s | 1/3 nodes |
-| Raft | 150ms @ 6667 tx/s | Leader-based |
-| CRDT | 200ms @ 5000 tx/s | None (eventual) |
-| **Zero Holonomy** | **38ms @ 26316 tx/s** | **Any number** |
-
-Latency is O(L) where L = cycle length, not O(N). Consensus time stays constant as the fleet grows.
+Earlier versions of this page claimed 38ms latency against 412ms for PBFT, tolerance of any number of Byzantine nodes, and convergence in O(log N) rounds. None of that was measured or is in the code. The latencies were constants in the benchmark source.
 
 ## Install
 
 ```toml
 [dependencies]
-holonomy-consensus = { git = "https://github.com/SuperInstance/holonomy-consensus" }
+holonomy-consensus = "0.3"
 ```
 
 ## Quick start
@@ -63,19 +57,19 @@ for i in 0..5u64 {
     });
 }
 
-// Check consensus — O(C·L) where C = cycles, L = cycle length
+// Check consensus: one product per cycle
 let result = hc.check_consensus();
-assert!(result.consensus_reached);
+assert!(result.is_consistent);
 ```
 
 ## Modules
 
 | Module | Description |
 |--------|-------------|
-| `consensus` | Core consensus engine: tile management, cycle detection, fault isolation |
-| `constraints` | SAT-8 constraint solver with holonomy bounds |
-| `cohomology` | Emergence detection via cohomology dimension (H¹) |
-| `encoding` | Pythagorean-48 direction quantization (5.585 bits/direction) |
+| `consensus` | Core engine: tile management, cycle basis, fault isolation |
+| `constraints` | INT8-saturated bounds check on a deviation |
+| `cohomology` | Counts independent cycles (H¹ of the graph) |
+| `encoding` | 48 rational directions (6 bits per direction) |
 | `lifecycle` | Lamport clock, trust states, retraction handling |
 | `trust_lifecycle` | Trust pool management with tile-based verification |
 | `zhc_gl9` | GL(9) generalization: 9D intent vectors (CI facets) for full alignment |
@@ -96,21 +90,20 @@ The `zhc_gl9` module extends beyond 3D rotations to 9×9 transforms over CI (Col
 | 7 | C8 Paradigm | Paradigmatic frameworks |
 | 8 | C9 Stakes | Stakes and values |
 
-Two agents are aligned when their composed intent transform is identity across all 9 dimensions.
+A loop is consistent when its composed intent transform is close to the identity across all 9 dimensions. These matrices need not be rotations, so the size of the deviation can depend on where the loop starts.
 
 ## Fault isolation
 
-When holonomy is non-zero, the engine bisects the cycle to locate the faulty agent in O(log N) time:
+When holonomy is non-zero, the engine bisects the cycle to locate the tile that is off, in O(log L) steps for a cycle of length L:
 
-```
+```text
 Cycle: A → B → C → D → E → A (non-zero holonomy)
-Bisect: check A→B→C vs C→D→E→A
-Fault narrowed to: C → D → E
-Bisect again: check C→D vs D→E
+Bisect: is A→B off on its own? No. So look in C → D → E
+Bisect again: is C off? No. So look in D → E
 Fault found: D
 ```
 
-No blame voting. No reputation scores. The math identifies the outlier.
+No blame voting. No reputation scores. This works for one faulty tile.
 
 ## Related Projects
 
@@ -131,9 +124,7 @@ cargo test
 
 ## Running benchmarks
 
-```bash
-cargo test --features benchmarks -- --nocapture
-```
+There are no real benchmarks. The tests named `benchmark_*` print constants.
 
 ## License
 

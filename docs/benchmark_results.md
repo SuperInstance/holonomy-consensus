@@ -1,5 +1,9 @@
 # Holonomy-Consensus Benchmark Results
 
+> **Withdrawn.** The numbers below were not measured. The latencies are
+> constants in `src/benchmarks.rs`, the baselines are `sleep` calls, and the
+> claims marked "validated" are not. Kept only as a record.
+
 **Date:** 2026-05-05  
 **Benchmark Suite:** Zero-Holonomy Consensus vs PBFT/Raft/CRDT  
 **Repository:** [SuperInstance/holonomy-consensus](https://github.com/SuperInstance/holonomy-consensus)

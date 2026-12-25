@@ -1,10 +1,10 @@
 [package]
 name = "holonomy-consensus"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
-description = "Zero-holonomy consensus for fleet coordination — GL(9) intent alignment, eliminates voting/CRDTs/BFT"
+description = "Zero-holonomy consistency check over cycles of agent transforms (3D and 9D). Not a BFT protocol."
 repository = "https://github.com/SuperInstance/holonomy-consensus"
-license = "Apache-2.0"
+license = "MIT"
 authors = ["SuperInstance <forgemaster@superinstance.com>"]
 keywords = ["consensus", "holonomy", "distributed", "fleet", "alignment"]
 categories = ["algorithms", "network-programming", "science"]
