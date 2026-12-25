@@ -7,8 +7,8 @@
 //! A trust verification IS a holonomy check — when the check fails,
 //! the trust tile should be retracted. The shapes are identical.
 
-use crate::constraints::{ConstraintResult, HolonomyBounds};
 use crate::consensus::{ConsensusResult, HolonomyConsensus};
+use crate::constraints::{ConstraintResult, HolonomyBounds};
 use crate::lifecycle::{LamportClock, RetractionReason, TrustState};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -380,8 +380,13 @@ mod tests {
         let id = pool.verify_cycle(vec![0, 1, 2, 3], &consensus, &bounds);
         assert_eq!(pool.get(id).unwrap().state, TrustState::Active);
 
-        pool.retract_cycle(id, RetractionReason::Manual { reason: "test".into() })
-            .unwrap();
+        pool.retract_cycle(
+            id,
+            RetractionReason::Manual {
+                reason: "test".into(),
+            },
+        )
+        .unwrap();
 
         assert_eq!(pool.get(id).unwrap().state, TrustState::Retracted);
     }
@@ -462,7 +467,10 @@ mod tests {
     fn test_tile_not_found_error() {
         let mut pool = TrustPool::new();
         let result = pool.retract_cycle(999, RetractionReason::Expired);
-        assert!(matches!(result, Err(LifecycleError::TileNotFound { cycle_id: 999 })));
+        assert!(matches!(
+            result,
+            Err(LifecycleError::TileNotFound { cycle_id: 999 })
+        ));
     }
 
     #[test]
